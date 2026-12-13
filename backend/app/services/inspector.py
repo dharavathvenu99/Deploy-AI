@@ -5,7 +5,6 @@ import os
 import json
 import zipfile
 import re
-from pathlib import Path
 from typing import Dict, Any, List, Tuple
 from ..models import FileNode
 
@@ -400,7 +399,7 @@ class ProjectInspector:
 
         # 5. Check static HTML/CSS/JS if still static web
         if detected_framework == "Static Web":
-            if "index.html" in files_found:
+            if any(f.lower().endswith((".html", ".htm")) for f in files_found):
                 detected_framework = "HTML5 / JavaScript Static Site"
                 detected_language = "HTML/CSS/JS"
                 build_command = ""

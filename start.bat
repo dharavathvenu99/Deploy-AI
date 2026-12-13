@@ -5,7 +5,10 @@ REM This script starts the backend API on port 8001 and frontend dev server on p
 echo Starting DeployAI...
 
 REM Start Backend API in a new window (uses repo-local venv if present)
-start "DeployAI Backend" cmd /k "cd /d %~dp0backend && if exist ..\.venv-backend\Scripts\python.exe (..\.venv-backend\Scripts\python.exe -m uvicorn app.main:app --port 8001 --host 127.0.0.1 --reload) else (python -m uvicorn app.main:app --port 8001 --host 127.0.0.1 --reload)"
+REM --reload-dir app: watch only the source package. Watching the whole backend/
+REM folder makes the reloader restart on every write to uploads/ (deployments),
+REM which drops in-flight requests with ERR_CONNECTION_RESET.
+start "DeployAI Backend" cmd /k "cd /d %~dp0backend && if exist ..\.venv-backend\Scripts\python.exe (..\.venv-backend\Scripts\python.exe -m uvicorn app.main:app --port 8001 --host 127.0.0.1 --reload --reload-dir app) else (python -m uvicorn app.main:app --port 8001 --host 127.0.0.1 --reload --reload-dir app)"
 
 REM Wait a moment for backend to start
 timeout /t 3 /nobreak >nul

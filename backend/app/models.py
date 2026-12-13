@@ -2,9 +2,9 @@
 Data models for DeployAI (SQLAlchemy ORM + Pydantic schemas)
 """
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict
 from sqlalchemy import Column, String, Integer, DateTime, Boolean, Text, Float
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from .database import Base
 
 # ================= SQLAlchemy ORM Models =================
@@ -46,6 +46,50 @@ class DeploymentORM(Base):
     error_message = Column(Text, nullable=True)
     ai_diagnosis = Column(Text, nullable=True)
     ai_fix_suggestion = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class UserProfileORM(Base):
+    """Single-row developer profile (Profile module — never touches projects/deployments)."""
+    __tablename__ = "user_profiles"
+
+    id = Column(String, primary_key=True, index=True)
+    full_name = Column(String, default="")
+    username = Column(String, default="")
+    email = Column(String, default="")
+    email_verified = Column(Boolean, default=True)
+    email_code_hash = Column(String, nullable=True)
+    email_code_expires = Column(DateTime, nullable=True)
+    title = Column(String, default="")
+    bio = Column(Text, default="")
+    location = Column(String, default="")
+    github_url = Column(String, default="")
+    linkedin_url = Column(String, default="")
+    avatar_url = Column(String, default="")
+    skills_json = Column(Text, default="[]")
+    education = Column(Text, default="")
+    interests = Column(Text, default="")
+    objectives = Column(Text, default="")
+    hidden_projects_json = Column(Text, default="[]")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ProfileProjectORM(Base):
+    """Profile showcase entry. May link to a real project (linked_project_id) but
+    profile operations NEVER write to the projects/deployments tables."""
+    __tablename__ = "profile_projects"
+
+    id = Column(String, primary_key=True, index=True)
+    linked_project_id = Column(String, nullable=True, unique=True, index=True)
+    name = Column(String, default="")
+    description = Column(Text, default="")
+    icon = Column(String, default="")
+    technologies_json = Column(Text, default="[]")
+    github_url = Column(String, default="")
+    live_url = Column(String, default="")
+    status = Column(String, default="NOT_DEPLOYED")  # DEPLOYED, FAILED, IN_PROGRESS, NOT_DEPLOYED, EXTERNAL
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
@@ -183,3 +227,112 @@ class ErrorDiagnosisResponse(BaseModel):
     suggested_fix: str
     fixed_command_or_config: Optional[str]
     confidence: float
+
+
+# ================= Profile Schemas (Profile module) =================
+
+class ProfileData(BaseModel):
+    full_name: str
+    username: str
+    email: str
+    email_verified: bool
+    title: str
+    bio: str
+    location: str
+    github_url: str
+    linkedin_url: str
+    avatar_url: str
+    skills: List[str]
+    education: str
+    interests: str
+    objectives: str
+
+
+class ProfileUpdate(BaseModel):
+    full_name: Optional[str] = None
+    username: Optional[str] = None
+    email: Optional[str] = None
+    title: Optional[str] = None
+    bio: Optional[str] = None
+    location: Optional[str] = None
+    github_url: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    skills: Optional[List[str]] = None
+    education: Optional[str] = None
+    interests: Optional[str] = None
+    objectives: Optional[str] = None
+
+
+class ProfileUpdateResponse(BaseModel):
+    profile: ProfileData
+    email_verification_required: bool = False
+    demo_code: Optional[str] = None  # returned only when DEMO_MODE is on
+
+
+class ProfileStats(BaseModel):
+    total_projects: int
+    total_deployments: int
+    success_rate: Optional[float]  # None when no terminal deployments exist
+    average_rating: Optional[float]  # None — no genuine rating records exist
+
+
+class ProfileProjectResponse(BaseModel):
+    id: str
+    source: str  # "linked" (real project) or "manual" (showcase entry)
+    linked_project_id: Optional[str] = None
+    name: str
+    description: str
+    icon: str
+    technologies: List[str]
+    github_url: str
+    live_url: str
+    status: str
+    framework: Optional[str] = None
+    language: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProfileProjectCreate(BaseModel):
+    mode: str = "manual"  # "manual" or "link" (link an existing real project)
+    linked_project_id: Optional[str] = None
+    name: str = ""
+    description: str = ""
+    icon: str = ""
+    technologies: List[str] = []
+    github_url: str = ""
+    live_url: str = ""
+    status: str = "EXTERNAL"
+
+
+class ProfileProjectUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    icon: Optional[str] = None
+    technologies: Optional[List[str]] = None
+    github_url: Optional[str] = None
+    live_url: Optional[str] = None
+    status: Optional[str] = None
+
+
+class AvailableProject(BaseModel):
+    """Real project not currently shown on the profile (e.g. user removed it)."""
+    id: str
+    name: str
+    framework: str
+    language: str
+
+
+class ProfileOverviewResponse(BaseModel):
+    profile: ProfileData
+    stats: ProfileStats
+    projects: List[ProfileProjectResponse]
+    available_projects: List[AvailableProject] = []
+
+
+class EmailVerifyRequest(BaseModel):
+    code: str
+
+
+class AvatarResponse(BaseModel):
+    avatar_url: str

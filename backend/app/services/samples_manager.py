@@ -220,11 +220,14 @@ if __name__ == "__main__":
         with open(os.path.join(static_dir, "postcss.config.js"), "w", encoding="utf-8") as f:
             f.write('export default {\n  plugins: {\n    tailwindcss: {},\n    autoprefixer: {},\n  },\n};\n')
 
+        with open(os.path.join(static_dir, "tailwind.config.js"), "w", encoding="utf-8") as f:
+            f.write('/** @type {import(\'tailwindcss\').Config} */\nexport default {\n  content: ["./index.html", "./src/**/*.{js,jsx,ts,tsx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\n')
+
         with open(os.path.join(static_dir, "index.html"), "w", encoding="utf-8") as f:
             f.write('<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>DeployAI Deployment Successful</title>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.jsx"></script>\n  </body>\n</html>')
 
         with open(os.path.join(static_dir, "src", "main.jsx"), "w", encoding="utf-8") as f:
-            f.write('import React from "react";\nimport ReactDOM from "react-dom/client";\nimport App from "./App";\nimport "./index.css";\n\nReactDOM.createRoot(document.getElementById("root")!).render(\n  <React.StrictMode>\n    <App />\n  </React.StrictMode>\n);\n')
+            f.write('import React from "react";\nimport ReactDOM from "react-dom/client";\nimport App from "./App";\nimport "./index.css";\n\nReactDOM.createRoot(document.getElementById("root")).render(\n  <React.StrictMode>\n    <App />\n  </React.StrictMode>\n);\n')
 
         with open(os.path.join(static_dir, "src", "App.jsx"), "w", encoding="utf-8") as f:
             f.write('''import React, { useState, useEffect } from 'react';
@@ -277,7 +280,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans antialiased">
-      <div className="fixed inset-0 bg-gradient-to-br from-purple-900/30 via-slate-950 to-indigo-900/30" />
+      <div className="fixed inset-0 bg-slate-950" />
       
       <main className="relative z-10 max-w-4xl mx-auto px-4 py-12 sm:py-20">
         <header className="text-center mb-12">
@@ -305,12 +308,12 @@ function App() {
               </div>
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
-              <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center shadow-2xl shadow-purple-500/30">
+              <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl bg-purple-600 flex items-center justify-center shadow-2xl shadow-purple-500/30">
                 <span className="text-4xl sm:text-6xl font-extrabold text-white font-mono">{count}</span>
               </div>
               <button
                 onClick={incrementCount}
-                className="px-8 py-4 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-lg shadow-xl shadow-purple-600/30 transition-all transform hover:scale-105 active:scale-95 flex items-center gap-3"
+                className="px-8 py-4 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-lg shadow-xl shadow-purple-600/30 transition-all transform hover:scale-105 active:scale-95 flex items-center gap-3"
               >
                 <Plus className="w-5 h-5" />
                 <span>Increment Counter</span>
@@ -342,7 +345,7 @@ function App() {
               <button
                 onClick={addTask}
                 disabled={!newTask.trim()}
-                className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-semibold shadow-lg shadow-cyan-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
+                className="px-6 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold shadow-lg shadow-cyan-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Task</span>

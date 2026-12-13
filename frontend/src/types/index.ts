@@ -102,3 +102,98 @@ export interface ConfigStatus {
   has_railway_key: boolean;
   has_netlify_token: boolean;
 }
+
+export interface ProfileData {
+  full_name: string;
+  username: string;
+  email: string;
+  email_verified: boolean;
+  title: string;
+  bio: string;
+  location: string;
+  github_url: string;
+  linkedin_url: string;
+  avatar_url: string;
+  skills: string[];
+  education: string;
+  interests: string;
+  objectives: string;
+}
+
+export interface ProfileStats {
+  total_projects: number;
+  total_deployments: number;
+  success_rate: number | null;
+  average_rating: number | null;
+}
+
+export type ProfileProjectStatus =
+  | 'DEPLOYED'
+  | 'FAILED'
+  | 'IN_PROGRESS'
+  | 'NOT_DEPLOYED'
+  | 'EXTERNAL';
+
+export interface ProfileProject {
+  id: string;
+  source: 'linked' | 'manual';
+  linked_project_id: string | null;
+  name: string;
+  description: string;
+  icon: string;
+  technologies: string[];
+  github_url: string;
+  live_url: string;
+  status: ProfileProjectStatus | string;
+  framework: string | null;
+  language: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AvailableProject {
+  id: string;
+  name: string;
+  framework: string;
+  language: string;
+}
+
+export interface ProfileOverview {
+  profile: ProfileData;
+  stats: ProfileStats;
+  projects: ProfileProject[];
+  available_projects: AvailableProject[];
+}
+
+export interface ProfileUpdateResult {
+  profile: ProfileData;
+  email_verification_required: boolean;
+  demo_code: string | null;
+}
+
+export interface ProfileUpdatePayload {
+  full_name?: string;
+  username?: string;
+  email?: string;
+  title?: string;
+  bio?: string;
+  location?: string;
+  github_url?: string;
+  linkedin_url?: string;
+  skills?: string[];
+  education?: string;
+  interests?: string;
+  objectives?: string;
+}
+
+export interface ProfileProjectPayload {
+  mode?: 'manual' | 'link';
+  linked_project_id?: string;
+  name?: string;
+  description?: string;
+  icon?: string;
+  technologies?: string[];
+  github_url?: string;
+  live_url?: string;
+  status?: string;
+}

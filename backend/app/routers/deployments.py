@@ -3,14 +3,13 @@ Deployments Management Router: Triggers, Streaming Logs, History, AI Diagnosis
 """
 import uuid
 import json
-import asyncio
 import httpx
 import ipaddress
 from datetime import datetime
 from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import List
 from ..database import get_db
 from ..models import (
     DeploymentORM, ProjectORM, DeploymentRequest, DeploymentResponse,
@@ -18,7 +17,6 @@ from ..models import (
 )
 from ..services.deployer import DeploymentRunner
 from ..services.ai_analyzer import AIAnalyzerService
-from ..config import settings
 
 router = APIRouter(prefix="/deployments", tags=["deployments"])
 

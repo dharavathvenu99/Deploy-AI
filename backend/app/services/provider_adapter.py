@@ -4,9 +4,9 @@ Supports Netlify (real), Vercel (simulated prototype), Render (disabled/coming s
 """
 import asyncio
 import httpx
+import json
 import uuid
 import os
-import json
 import shutil
 import tempfile
 import zipfile
@@ -14,6 +14,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional, Dict, Any, List
 from ..config import settings
+from .runtime_host import (
+    configure_runtime,
+    detect_python_web_app,
+    ensure_runtime,
+    stop_runtime,
+)
 
 
 @dataclass
@@ -170,27 +176,15 @@ class NetlifyProvider(ProviderAdapter):
     async def deploy_project(self, site_id: str, project_dir: str, build_command: str, output_dir: str, env_vars: Dict[str, str] = None) -> DeploymentResult:
         try:
             # Find the actual build output directory
-            deploy_dir = os.path.join(project_dir, output_dir) if output_dir else project_dir
-
-            # If specified output_dir doesn't exist, search common build output folders
-            if not os.path.exists(deploy_dir):
-                fallback_dirs = ["dist", "build", "out", ".next", "public", "."]
-                found = False
-                for candidate in fallback_dirs:
-                    candidate_path = os.path.join(project_dir, candidate) if candidate != "." else project_dir
-                    if os.path.exists(candidate_path) and os.path.isdir(candidate_path):
-                        index_candidate = os.path.join(candidate_path, "index.html")
-                        if os.path.exists(index_candidate):
-                            deploy_dir = candidate_path
-                            found = True
-                            break
-                if not found:
-                    return DeploymentResult(
-                        success=False,
-                        error=f"Build output directory not found: {deploy_dir}. Build may have failed or output_dir is misconfigured.",
-                        logs=[f"Expected output dir: {output_dir}", f"Project dir: {project_dir}",
-                              f"Project contents: {os.listdir(project_dir) if os.path.exists(project_dir) else 'N/A'}"]
-                    )
+            deploy_dir = _resolve_deploy_dir(project_dir, output_dir)
+            if not deploy_dir:
+                expected = os.path.join(project_dir, output_dir) if output_dir else project_dir
+                return DeploymentResult(
+                    success=False,
+                    error=f"Build output directory not found: {expected}. Build may have failed or output_dir is misconfigured.",
+                    logs=[f"Expected output dir: {output_dir}", f"Project dir: {project_dir}",
+                          f"Project contents: {os.listdir(project_dir) if os.path.exists(project_dir) else 'N/A'}"]
+                )
 
             # Check if there's an index.html (for static sites)
             index_path = os.path.join(deploy_dir, "index.html")
@@ -238,7 +232,7 @@ class NetlifyProvider(ProviderAdapter):
                 success=True,
                 deployment_id=deploy_id,
                 live_url=deploy_result.get("ssl_url") or deploy_result.get("deploy_ssl_url") or deploy_result.get("url"),
-                logs=[f"Deployment created: {deploy_id}", f"Uploaded {len(os.listdir(deploy_dir))} files from {output_dir}", "Build completed"]
+                logs=[f"Deployment created: {deploy_id}", f"Uploaded {len(os.listdir(deploy_dir))} files from {os.path.relpath(deploy_dir, project_dir)}", "Build completed"]
             )
         except Exception as e:
             return DeploymentResult(
@@ -253,8 +247,6 @@ class NetlifyProvider(ProviderAdapter):
             state = result.get("state", "unknown")
             
             is_success = state == "ready"
-            is_building = state in ["building", "preparing", "pending"]
-            is_failed = state in ["error", "failed"]
             
             return DeploymentResult(
                 success=is_success,
@@ -331,23 +323,108 @@ class NetlifyProvider(ProviderAdapter):
             return False
 
 
+def _ensure_index_html(directory: str) -> bool:
+    """Ensure a static directory has an index.html entry point.
+
+    Static projects are often a single HTML file with an arbitrary name
+    (e.g. "Portfolio.html"). Hosting providers serve index.html at "/", so
+    copy the first available HTML file to index.html when needed.
+    """
+    index_path = os.path.join(directory, "index.html")
+    if os.path.exists(index_path):
+        return True
+    try:
+        entries = sorted(os.listdir(directory))
+    except OSError:
+        return False
+    html_entries = [
+        name for name in entries
+        if name.lower().endswith((".html", ".htm"))
+        and os.path.isfile(os.path.join(directory, name))
+    ]
+    if not html_entries:
+        return False
+    entry = next(
+        (name for name in html_entries if name.lower() in ("index.html", "index.htm")),
+        html_entries[0],
+    )
+    shutil.copyfile(os.path.join(directory, entry), index_path)
+    return True
+
+
+_NESTED_SKIP_DIRS = {
+    "node_modules", ".git", "__pycache__", ".venv", "venv", "env",
+    ".next", "target", "coverage",
+}
+
+
+def _find_nested_index(directory: str, max_depth: int = 3) -> Optional[str]:
+    """Find index.html nested inside a build folder (e.g. Angular dist/app/)."""
+    directory = os.path.abspath(directory)
+    for root, dirs, files in os.walk(directory):
+        depth = root[len(directory):].count(os.sep)
+        if depth > max_depth:
+            dirs[:] = []
+            continue
+        dirs[:] = [d for d in dirs if d not in _NESTED_SKIP_DIRS and not d.startswith(".")]
+        if "index.html" in files:
+            return root
+    return None
+
+
+def _root_needs_build(project_dir: str) -> bool:
+    """True when the project root is source code that must be built first.
+
+    A Vite/React root always ships an index.html that references /src/..., so
+    publishing the root as-is would ship raw source (and node_modules) instead
+    of a working site.
+    """
+    pkg_path = os.path.join(project_dir, "package.json")
+    if not os.path.isfile(pkg_path):
+        return False
+    try:
+        with open(pkg_path, "r", encoding="utf-8") as f:
+            pkg = json.load(f)
+    except (OSError, ValueError):
+        return False
+    scripts = pkg.get("scripts") or {}
+    return bool(str(scripts.get("build") or "").strip())
+
+
 def _resolve_deploy_dir(project_dir: str, output_dir: str) -> Optional[str]:
-    """Find the directory holding the built static files (must contain index.html)."""
+    """Find the directory holding deployable static files.
+
+    A directory qualifies if it contains (or can derive) an index.html entry
+    point from another top-level HTML file.
+    """
     candidates: List[str] = []
-    if output_dir:
+    if output_dir and output_dir not in (".", "./"):
         candidates.append(os.path.join(project_dir, output_dir))
     for fallback in ["dist", "build", "out", "public", "."]:
         p = os.path.join(project_dir, fallback) if fallback != "." else project_dir
         if p not in candidates:
             candidates.append(p)
+    root = os.path.abspath(project_dir)
+    needs_build = _root_needs_build(project_dir)
     for candidate in candidates:
-        if os.path.isdir(candidate) and os.path.exists(os.path.join(candidate, "index.html")):
+        if needs_build and os.path.abspath(candidate) == root:
+            continue
+        if os.path.isdir(candidate) and _ensure_index_html(candidate):
             return candidate
-    # Last resort: any dir with an index.html (1 level deep search)
+    # Build tools may nest the entry point (e.g. Angular dist/<app>/index.html)
+    for fallback in ["dist", "build", "out", "public"]:
+        p = os.path.join(project_dir, fallback)
+        if os.path.isdir(p):
+            nested = _find_nested_index(p)
+            if nested:
+                return nested
+    # Last resort: any dir with an HTML entry point (1 level deep search)
     if os.path.isdir(project_dir):
         for entry in os.listdir(project_dir):
+            if entry in _NESTED_SKIP_DIRS:
+                continue
             p = os.path.join(project_dir, entry)
-            if os.path.isdir(p) and os.path.exists(os.path.join(p, "index.html")):
+            if os.path.isdir(p) and _ensure_index_html(p):
                 return p
     return None
 
@@ -356,9 +433,10 @@ class DeployAIProvider(ProviderAdapter):
     """DeployAI Cloud — REAL self-hosted live hosting on this backend.
 
     Builds the project for real (the deployer runs the build first), publishes
-    the static output to uploads/live/<site_id>/ and serves it at
-    {BACKEND_URL}/live/<site_id}/. The URL is real, public and executes in a
-    browser the moment the deployment succeeds — no third-party token needed.
+    static output to uploads/live/<site_id>/ (or starts FastAPI/Flask uploads
+    in the runtime host) and serves it at {BACKEND_URL}/live/<site_id>/. The
+    URL is real, public and executes the moment the deployment succeeds — no
+    third-party token needed.
     """
 
     @property
@@ -390,16 +468,14 @@ class DeployAIProvider(ProviderAdapter):
 
     async def deploy_project(self, site_id: str, project_dir: str, build_command: str, output_dir: str, env_vars: Dict[str, str] = None) -> DeploymentResult:
         try:
-            deploy_dir = _resolve_deploy_dir(project_dir, output_dir)
-            if not deploy_dir:
-                listing = os.listdir(project_dir) if os.path.isdir(project_dir) else []
-                return DeploymentResult(
-                    success=False,
-                    error=f"Build output not found (looked for index.html in '{output_dir}', dist/, build/, public/). Build may have failed.",
-                    logs=[f"Project dir contents: {listing}"],
-                )
             target = os.path.join(settings.LIVE_DIR, site_id)
             os.makedirs(settings.LIVE_DIR, exist_ok=True)
+            stop_runtime(site_id)
+
+            deploy_dir = _resolve_deploy_dir(project_dir, output_dir)
+            if not deploy_dir:
+                return await self._deploy_runtime_app(site_id, project_dir, env_vars)
+
             if os.path.exists(target):
                 shutil.rmtree(target, ignore_errors=True)
             shutil.copytree(deploy_dir, target)
@@ -417,9 +493,56 @@ class DeployAIProvider(ProviderAdapter):
         except Exception as e:
             return DeploymentResult(success=False, error=f"DeployAI Cloud publish failed: {e}", logs=[str(e)])
 
+    async def _deploy_runtime_app(self, site_id: str, project_dir: str,
+                                  env_vars: Dict[str, str] = None) -> DeploymentResult:
+        """Host an uploaded FastAPI/Flask app that has no static build output."""
+        app_config = detect_python_web_app(project_dir)
+        if not app_config:
+            listing = os.listdir(project_dir) if os.path.isdir(project_dir) else []
+            return DeploymentResult(
+                success=False,
+                error=(
+                    "No deployable output found: the project has no static index.html "
+                    "(checked dist/, build/, out/, public/) and no FastAPI/Flask app entry point. "
+                    "Build may have failed, or this project needs a GitHub-connected Render deploy."
+                ),
+                logs=[f"Project dir contents: {listing}"],
+            )
+
+        target = os.path.join(settings.LIVE_DIR, site_id)
+        if os.path.exists(target):
+            shutil.rmtree(target, ignore_errors=True)
+        configure_runtime(site_id, settings.LIVE_DIR, project_dir, app_config, env_vars)
+
+        port = await asyncio.to_thread(ensure_runtime, site_id, settings.LIVE_DIR)
+        if not port:
+            shutil.rmtree(target, ignore_errors=True)
+            return DeploymentResult(
+                success=False,
+                error=(
+                    f"Detected a {app_config['kind']} app ({app_config['module']}:{app_config['attr']}) "
+                    "but it failed to start. Check requirements.txt and app startup errors."
+                ),
+                logs=[f"Runtime host could not start {app_config['kind']} on the DeployAI backend"],
+            )
+
+        return DeploymentResult(
+            success=True,
+            deployment_id=site_id,
+            live_url=self._live_url(site_id),
+            logs=[
+                f"Detected {app_config['kind']} application: {app_config['module']}:{app_config['attr']}",
+                f"Started runtime host on 127.0.0.1:{port}",
+                f"Proxying /live/{site_id}/ to the running app",
+            ],
+        )
+
     async def get_deployment_status(self, deployment_id: str) -> DeploymentResult:
         target = os.path.join(settings.LIVE_DIR, deployment_id)
-        ready = os.path.exists(os.path.join(target, "index.html"))
+        ready = (
+            os.path.exists(os.path.join(target, "index.html"))
+            or os.path.exists(os.path.join(target, "deployai.runtime.json"))
+        )
         return DeploymentResult(
             success=ready,
             live_url=self._live_url(deployment_id) if ready else None,
@@ -528,7 +651,7 @@ class VercelProvider(ProviderAdapter):
                 return DeploymentResult(success=False, error="No files to deploy.", logs=[])
             async with httpx.AsyncClient(timeout=120.0) as client:
                 resp = await client.post(
-                    f"https://api.vercel.com/v13/deployments?skipAutoDetection=true",
+                    "https://api.vercel.com/v13/deployments?skipAutoDetection=true",
                     headers=self._headers(),
                     json={"name": site_id, "project": site_id, "files": files,
                           "projectSettings": {"framework": None, "outputDirectory": "."}},

@@ -1,9 +1,8 @@
 """
 Intelligent Deployment Provider Recommendation and INR Cost Calculation Engine
 """
-from typing import List, Dict, Any
+from typing import List
 from ..models import ProviderOption, ProviderTier
-from ..config import settings
 from .provider_adapter import get_available_providers
 
 USD_TO_INR = 84.50  # Current conversion rate
@@ -27,7 +26,6 @@ class ProviderEngine:
         for p in get_available_providers():
             key = p.name.lower().replace(" (prototype)", "").replace(" (coming soon)", "").replace(" ", "")
             adapters[key] = p
-        deployai_adapter = adapters.get("deployaicloud")
         netlify_adapter = adapters.get("netlify")
         vercel_adapter = adapters.get("vercel")
         render_adapter = adapters.get("render")
@@ -69,7 +67,7 @@ class ProviderEngine:
             ],
             cons=[
                 "Hosted on the DeployAI backend (Render free tier sleeps when idle)",
-                "Static output only — long-running servers aren't kept alive",
+                "FastAPI/Flask apps run as child processes of the backend host",
             ],
             recommended_reason="Best default: builds your project for real and gives an instantly-openable live URL.",
             tiers=[

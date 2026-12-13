@@ -43,8 +43,20 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   }, []);
 
   useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
+    let cancelled = false;
+    api
+      .getHistory()
+      .then((data) => {
+        if (!cancelled) setHistory(data);
+      })
+      .catch((err) => console.error('Error fetching history:', err))
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);

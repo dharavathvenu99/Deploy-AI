@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, UploadCloud, Activity, History, Settings } from 'lucide-react';
+import { Home, UploadCloud, Activity, History, Settings, User } from 'lucide-react';
 
 interface MobileBottomNavProps {
   currentView: string;
@@ -19,6 +19,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     { id: 'upload', label: 'Deploy', icon: UploadCloud, activeViews: ['upload', 'analysis', 'providers'] },
     { id: 'deploying', label: 'Terminal', icon: Activity },
     { id: 'history', label: 'History', icon: History, activeViews: ['history', 'success'] },
+    { id: 'profile', label: 'Profile', icon: User, activeViews: ['profile'] },
     { id: 'settings', label: 'Settings', icon: Settings, onClick: onOpenSettings },
   ];
 
@@ -27,6 +28,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     if (item.id === 'upload') return item.activeViews?.includes(currentView) ?? false;
     if (item.id === 'deploying') return currentView === 'deploying';
     if (item.id === 'history') return item.activeViews?.includes(currentView) ?? false;
+    if (item.id === 'profile') return currentView === 'profile';
     return false;
   };
 

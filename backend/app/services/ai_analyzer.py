@@ -169,7 +169,7 @@ class AIAnalyzerService:
                     "- confidence: float (0.80 to 0.99)"
                 )
                 payload = {
-                    "contents": [{"role": "user", "parts": [{"text": f"Framework: {framework}\nError Log:\n{error_log}"}]}],
+                    "contents": [{"role": "user", "parts": [{"text": system_prompt + "\n\n" + f"Framework: {framework}\nError Log:\n{error_log}"}]}],
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}
                 }
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
@@ -189,6 +189,14 @@ class AIAnalyzerService:
                 "suggested_fix": "Add the missing package to your manifest file and re-run dependency installation before building.",
                 "fixed_command_or_config": "npm install --save <missing-package> || pip install <missing-package> && pip freeze > requirements.txt",
                 "confidence": 0.96
+            }
+        elif "build output" in log_lower or "output directory not found" in log_lower or "no index.html" in log_lower:
+            return {
+                "error_type": "Missing Build Output",
+                "root_cause": "The build did not produce the configured output directory with an index.html entry file, so there was nothing to publish.",
+                "suggested_fix": "Verify the build command and output directory, or include an index.html at the project root for static sites.",
+                "fixed_command_or_config": "npm run build && ls dist  # ensure index.html exists, or set output_dir to the folder containing it",
+                "confidence": 0.94
             }
         elif "eaddrinuse" in log_lower or "address already in use" in log_lower:
             return {

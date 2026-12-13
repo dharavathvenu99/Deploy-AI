@@ -1,16 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Rocket, Settings, Smartphone, Menu, X, Sun, Globe } from 'lucide-react';
+import { Rocket, Settings, Smartphone, Menu, X, Sun, Globe, User, HelpCircle } from 'lucide-react';
 
 interface HeaderProps {
   currentView: string;
   onNavigate: (view: string) => void;
   onOpenSettings: () => void;
+  onOpenHelp: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentView,
   onNavigate,
   onOpenSettings,
+  onOpenHelp,
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -28,13 +30,24 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'landing', label: 'Overview', icon: Globe },
     { id: 'upload', label: 'Deploy', icon: Rocket },
     { id: 'history', label: 'Dashboard', icon: Smartphone },
+    { id: 'profile', label: 'Profile', icon: User },
+    { id: 'help', label: 'Help & Docs', icon: HelpCircle },
   ];
 
   const isActive = (view: string) => {
     if (view === 'landing') return currentView === 'landing';
     if (view === 'upload') return ['upload', 'analysis', 'providers'].includes(currentView);
     if (view === 'history') return ['history', 'success'].includes(currentView);
+    if (view === 'profile') return currentView === 'profile';
     return false;
+  };
+
+  const handleNavClick = (view: string) => {
+    if (view === 'help') {
+      onOpenHelp();
+      return;
+    }
+    onNavigate(view);
   };
 
   return (
@@ -84,7 +97,7 @@ export const Header: React.FC<HeaderProps> = ({
               return (
                 <button
                   key={item.id}
-                  onClick={() => onNavigate(item.id)}
+                  onClick={() => handleNavClick(item.id)}
                   className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
                     active
                       ? 'bg-primary-bg text-primary border border-primary/20 shadow-sm shadow-primary/10'
@@ -143,7 +156,7 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* User Profile */}
             <button
-              onClick={onOpenSettings}
+              onClick={() => onNavigate('profile')}
               className="relative w-9 h-9 md:w-10 md:h-10 rounded-xl overflow-hidden border border-border cursor-pointer hover:border-primary transition-colors duration-200"
               aria-label="User profile"
             >
@@ -166,7 +179,7 @@ export const Header: React.FC<HeaderProps> = ({
                 return (
                   <button
                     key={item.id}
-                    onClick={() => { onNavigate(item.id); setMobileMenuOpen(false); }}
+                    onClick={() => { handleNavClick(item.id); setMobileMenuOpen(false); }}
                     className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 ${
                       active
                         ? 'bg-primary-bg text-primary border border-primary/20'

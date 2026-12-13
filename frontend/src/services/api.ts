@@ -1,4 +1,15 @@
-import { AnalysisData, ProviderOption, DeploymentData, SampleProject, ConfigStatus } from '../types';
+import {
+  AnalysisData,
+  ProviderOption,
+  DeploymentData,
+  SampleProject,
+  ConfigStatus,
+  ProfileOverview,
+  ProfileUpdatePayload,
+  ProfileUpdateResult,
+  ProfileProject,
+  ProfileProjectPayload,
+} from '../types';
 
 // Get the API base URL from environment variables
 // In development, Vite proxy handles /api routes to localhost:8001
@@ -30,7 +41,7 @@ const getApiBaseUrl = (): string => {
   return `${PROD_BACKEND_FALLBACK}/api`;
 };
 
-const API_BASE = getApiBaseUrl();
+export const API_BASE = getApiBaseUrl();
 
 // Helper function for fetch with better error handling
 async function fetchWithErrorHandling(url: string, options?: RequestInit): Promise<Response> {
@@ -207,6 +218,71 @@ export const api = {
       method: 'POST',
     });
     if (!res.ok) throw new Error('Failed to load sample project');
+    return res.json();
+  },
+
+  // Developer Profile
+  async getProfileOverview(): Promise<ProfileOverview> {
+    const res = await fetchWithErrorHandling(`${API_BASE}/profile/overview`);
+    return res.json();
+  },
+
+  async updateProfile(updates: ProfileUpdatePayload): Promise<ProfileUpdateResult> {
+    const res = await fetchWithErrorHandling(`${API_BASE}/profile`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    });
+    return res.json();
+  },
+
+  async verifyEmail(code: string): Promise<{ status: string; email: string }> {
+    const res = await fetchWithErrorHandling(`${API_BASE}/profile/verify-email`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+    return res.json();
+  },
+
+  async uploadAvatar(file: File): Promise<{ avatar_url: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch(`${API_BASE}/profile/avatar`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
+      throw new Error(err.detail || 'Avatar upload failed');
+    }
+    return res.json();
+  },
+
+  async createProfileProject(payload: ProfileProjectPayload): Promise<ProfileProject> {
+    const res = await fetchWithErrorHandling(`${API_BASE}/profile/projects`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  },
+
+  async updateProfileProject(
+    projectId: string,
+    updates: ProfileProjectPayload
+  ): Promise<ProfileProject> {
+    const res = await fetchWithErrorHandling(`${API_BASE}/profile/projects/${projectId}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    });
+    return res.json();
+  },
+
+  async deleteProfileProject(
+    projectId: string
+  ): Promise<{ status: string; hidden_from_profile: boolean }> {
+    const res = await fetchWithErrorHandling(`${API_BASE}/profile/projects/${projectId}`, {
+      method: 'DELETE',
+    });
     return res.json();
   },
 };

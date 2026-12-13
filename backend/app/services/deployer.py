@@ -3,17 +3,15 @@ Deployment Execution Engine (Real Provider Integrations + Realistic Demo Mode Ru
 """
 import asyncio
 import datetime
-import uuid
 import json
-import shutil
 import os
 import subprocess
-import tempfile
-from typing import List, Dict, Any
+import sys
+from typing import List, Dict
 from ..config import settings
-from ..models import LogEntry, DeploymentORM
+from ..models import DeploymentORM
 from ..database import SessionLocal
-from ..services.provider_adapter import get_provider, DeploymentResult
+from ..services.provider_adapter import get_provider
 
 class DeploymentRunner:
 
@@ -172,10 +170,8 @@ class DeploymentRunner:
             selected_id = "deployai"
             used_fallback = True
 
-        is_demo_mode = False  # every deployment below produces a real live URL
-
         # Backend frameworks can't execute on static-only hosts → route to
-        # DeployAI Cloud (which serves the built output) instead of failing.
+        # DeployAI Cloud, whose runtime host executes FastAPI/Flask uploads.
         fw = framework.lower()
         is_backend = any(k in fw for k in ["java", "spring", "go", "python", "fastapi", "flask", "django", "docker", ".net", "c#", "php", "ruby"])
         if selected_id in ("netlify", "vercel") and is_backend:
@@ -227,12 +223,13 @@ class DeploymentRunner:
             build_ok = True
             if "python" in framework.lower() or "fastapi" in framework.lower() or "flask" in framework.lower() or "django" in framework.lower():
                 logs.append(cls.create_log_entry("BUILD", "Using Python 3.11-slim-bookworm base environment", "DEPS"))
+                pip_cmd = f'"{sys.executable}" -m pip install -r requirements.txt'
                 if os.path.exists(os.path.join(project_dir, "requirements.txt")):
-                    build_ok = await cls._run_build(project_dir, "pip install -r requirements.txt", framework, logs)
+                    build_ok = await cls._run_build(project_dir, pip_cmd, framework, logs)
                     if not build_ok:
                         logs.append(cls.create_log_entry("WARN", "pip install failed — continuing with existing sources", "DEPS"))
                         build_ok = True
-                if build_command and build_command.strip() and build_command != "pip install -r requirements.txt":
+                if build_command and build_command.strip() and build_command.strip().lower() not in ("pip install -r requirements.txt", pip_cmd.lower()):
                     if not await cls._run_build(project_dir, build_command, framework, logs):
                         save_state("FAILED", error="Build failed during compilation")
                         db.close()
@@ -329,9 +326,6 @@ class DeploymentRunner:
             await asyncio.sleep(1.2)
 
             # Stage 5: Provider Deployment
-            slug = project_name.lower().replace(" ", "-").replace("_", "-")[:20]
-            clean_slug = "".join([c for c in slug if c.isalnum() or c == '-'])
-            short_id = uuid.uuid4().hex[:6]
 
             # ---- REAL deployment (DeployAI Cloud / Netlify / Vercel) ----
             # Get environment variables for the project
@@ -361,7 +355,6 @@ class DeploymentRunner:
                     return None, done.error or "Deployment upload failed"
                 return (done.deployment_id or sid, done.live_url or created.live_url or await adapter.get_live_url(sid)), None
 
-            site_id: str = ""
             live_url: str = ""
             deploy_id: str = ""
             outcome, err = await _deploy_with(provider_adapter, "primary")
@@ -378,13 +371,12 @@ class DeploymentRunner:
                     db.close()
                     return
             deploy_id, live_url = outcome
-            site_id = deploy_id
             if used_fallback:
                 logs.append(cls.create_log_entry("INFO", "Served by DeployAI Cloud (real live hosting on this backend)", "PROVISION"))
 
             # Short poll for external providers; DeployAI Cloud is instant.
             if selected_id == "deployai" or provider_adapter.name == "DeployAI Cloud":
-                logs.append(cls.create_log_entry("SUCCESS", f"Published to DeployAI Cloud", "DONE"))
+                logs.append(cls.create_log_entry("SUCCESS", "Published to DeployAI Cloud", "DONE"))
             else:
                 logs.append(cls.create_log_entry("INFO", "Waiting for provider to process deployment...", "WAIT"))
                 max_polls = 12

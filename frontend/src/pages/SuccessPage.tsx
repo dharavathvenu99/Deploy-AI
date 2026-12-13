@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Rocket,
   CheckCircle2,
@@ -36,27 +36,31 @@ export const SuccessPage: React.FC<SuccessPageProps> = ({
   const [showPreview, setShowPreview] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
   const [healthStatus, setHealthStatus] = useState<any>(null);
-  const [isCheckingHealth, setIsCheckingHealth] = useState(false);
+  const [isCheckingHealth, setIsCheckingHealth] = useState(true);
   const [healthCheckPassed, setHealthCheckPassed] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
-  const checkHealth = useCallback(async () => {
-    setIsCheckingHealth(true);
-    try {
-      const data = await api.checkHealth(deployment.id);
-      setHealthStatus(data);
-      setHealthCheckPassed(data.verified === true || data.status === 'healthy');
-    } catch (err) {
-      console.error(err);
-      setHealthCheckPassed(false);
-    } finally {
-      setIsCheckingHealth(false);
-    }
-  }, [deployment.id]);
-
   useEffect(() => {
-    checkHealth();
-  }, [deployment.id, checkHealth]);
+    let cancelled = false;
+    api
+      .checkHealth(deployment.id)
+      .then((data) => {
+        if (cancelled) return;
+        setHealthStatus(data);
+        setHealthCheckPassed(data.verified === true || data.status === 'healthy');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error(err);
+        setHealthCheckPassed(false);
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingHealth(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deployment.id]);
 
   const liveUrl = deployment.live_url;
 

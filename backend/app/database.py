@@ -7,7 +7,6 @@ import logging
 from urllib.parse import quote_plus, urlparse, parse_qs, urlencode, urlunparse
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy.exc import OperationalError, DisconnectionError
 from .config import settings
 
 logger = logging.getLogger(__name__)

@@ -9,17 +9,25 @@ import { ProvidersPage } from './pages/ProvidersPage';
 import { DeployingPage } from './pages/DeployingPage';
 import { SuccessPage } from './pages/SuccessPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { HelpDocsModal } from './components/HelpDocsModal';
 import { AnalysisData, ProviderOption, DeploymentData, SampleProject } from './types';
 import { api } from './services/api';
 
 export function App() {
-  const [currentView, setCurrentView] = useState<string>('landing');
+  // Deep-link support for Share Profile (#profile)
+  const [currentView, setCurrentView] = useState<string>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#profile'
+      ? 'profile'
+      : 'landing'
+  );
   const [activeAnalysis, setActiveAnalysis] = useState<AnalysisData | null>(null);
   const [providers, setProviders] = useState<ProviderOption[]>([]);
   const [activeDeploymentId, setActiveDeploymentId] = useState<string | null>(null);
   const [latestSuccessfulDeployment, setLatestSuccessfulDeployment] = useState<DeploymentData | null>(null);
   const [samples, setSamples] = useState<SampleProject[]>([]);
   const [showSettings, setShowSettings] = useState<boolean>(false);
+  const [showHelp, setShowHelp] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const fetchInitialData = useCallback(async () => {
@@ -33,8 +41,17 @@ export function App() {
 
   useEffect(() => {
     // Load samples on startup
-    fetchInitialData();
-  }, [fetchInitialData]);
+    let cancelled = false;
+    api
+      .getSamples()
+      .then((sampleList) => {
+        if (!cancelled) setSamples(sampleList);
+      })
+      .catch((err) => console.error('Initialization error:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -115,6 +132,7 @@ export function App() {
           currentView={currentView}
           onNavigate={setCurrentView}
           onOpenSettings={() => setShowSettings(true)}
+          onOpenHelp={() => setShowHelp(true)}
         />
 
         {/* Main Responsive View Container */}
@@ -184,6 +202,10 @@ export function App() {
             }}
           />
         )}
+
+        {currentView === 'profile' && (
+          <ProfilePage onNavigate={setCurrentView} />
+        )}
       </main>
 
       {/* Mobile Sticky Bottom Navigation for iQOO Phones */}
@@ -201,6 +223,9 @@ export function App() {
           onRefreshConfig={fetchInitialData}
         />
       )}
+
+      {/* Help & Docs Modal */}
+      {showHelp && <HelpDocsModal onClose={() => setShowHelp(false)} />}
 
       {/* Floating Toast Notification */}
       {toastMessage && (
