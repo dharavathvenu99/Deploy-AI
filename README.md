@@ -44,15 +44,15 @@ DeployAI was designed from the ground up for mobile developers using Android pho
 - Node.js 18+ (tested on Node v22)
 - npm 9+
 
-### 1. Unified Run (Single Port 8000)
+### 1. Unified Run (Single Port 8001)
 The backend has been configured to serve both the REST API and the pre-built React frontend SPA:
 
 ```bash
 # In project root
 cd backend
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8001
 ```
-Open **`http://localhost:8000`** in your browser.
+Open **`http://localhost:8001`** in your browser.
 
 ### 2. Development Mode with Hot Reload
 If you wish to run frontend and backend with hot reload:
@@ -60,7 +60,7 @@ If you wish to run frontend and backend with hot reload:
 **Terminal 1 — Backend:**
 ```bash
 cd backend
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload --reload-dir app
 ```
 
 **Terminal 2 — Frontend:**
@@ -81,7 +81,7 @@ DeployAI includes a **Hackathon Demo Mode** that works 100% out of the box witho
 2. DeployAI instantly loads the pre-bundled **EduAI** project (Python FastAPI + SQLite AI classroom app).
 3. Review the **AI Project Analysis** view:
    - Framework: `FastAPI (Python 3)` (96% Confidence)
-   - Port: `8000`
+   - Port: `8001`
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
    - Detected Env Vars: `PORT`, `DATABASE_URL`, `GEMINI_API_KEY`
